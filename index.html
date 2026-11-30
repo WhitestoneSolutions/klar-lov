@@ -223,7 +223,11 @@ var selectedCompany = null;
       document.querySelectorAll('.doc-company').forEach(function(el) { el.innerText = selectedCompany.navn; });
       document.querySelectorAll('.doc-org').forEach(function(el) { el.innerText = selectedCompany.orgnr; });
       document.querySelectorAll('.doc-slug').forEach(function(el) { el.innerText = slug; });
-      document.getElementById('qr-img').src = 'https://qrserver.com' + slug;
+      var qrEl = document.getElementById('qr-img');
+      qrEl.onerror = function() {
+        this.src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://w3.org" viewBox="0 0 120 120"><rect width="120" height="120" fill="#fff"/><rect x="10" y="10" width="30" height="30" fill="none" stroke="#000" stroke-width="6"/><rect x="18" y="18" width="14" height="14" fill="#000"/><rect x="80" y="10" width="30" height="30" fill="none" stroke="#000" stroke-width="6"/><rect x="88" y="18" width="14" height="14" fill="#000"/><rect x="10" y="80" width="30" height="30" fill="none" stroke="#000" stroke-width="6"/><rect x="18" y="88" width="14" height="14" fill="#000"/><rect x="50" y="14" width="8" height="8" fill="#000"/><rect x="64" y="24" width="10" height="10" fill="#000"/><rect x="50" y="48" width="20" height="20" fill="#000"/><rect x="14" y="54" width="14" height="8" fill="#000"/><rect x="82" y="52" width="12" height="12" fill="#000"/><rect x="52" y="84" width="12" height="12" fill="#000"/><rect x="76" y="78" width="16" height="8" fill="#000"/><rect x="96" y="92" width="14" height="14" fill="#000"/></svg>');
+      };
+      qrEl.src = 'https://quickchart.io' + encodeURIComponent('https://klartvarsel.no' + slug);
       showView('dashboard');
     }
 
