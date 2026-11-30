@@ -163,34 +163,68 @@
       </div>
     </section>
   </div>
- <script>
-var selectedCompany = null;
+<script>
+    var selectedCompany = null;
+    var searchTimer = null;
     document.getElementById('doc-date').innerText = new Date().toLocaleDateString('no-NO');
 
     var inputEl = document.getElementById('brreg-input');
     var btnEl = document.getElementById('search-btn');
-    inputEl.addEventListener('input', function() { showOptions(inputEl.value); });
-    btnEl.addEventListener('click', function() { showOptions(inputEl.value); });
+    inputEl.addEventListener('input', function() { runSearch(inputEl.value); });
+    btnEl.addEventListener('click', function() { runSearch(inputEl.value); });
 
-    function showOptions(q) {
+    function runSearch(q) {
+      clearTimeout(searchTimer);
       var box = document.getElementById('brreg-results');
       if (!q || q.trim().length < 2) { box.classList.add('hidden'); return; }
-      var navn = q.trim();
-      box.innerHTML =
-        '<div class="result-item" id="opt-large"><div><div style="font-weight:600;font-size:14px;">' + navn + ' (5+ ansatte)</div><div style="font-size:12px;color:#94A3B8;">Test som bedrift med lovpålagt varslingskanal</div></div><span style="color:#10B981;font-size:13px;font-weight:600;">Velg →</span></div>' +
-        '<div class="result-item" id="opt-small"><div><div style="font-weight:600;font-size:14px;">' + navn + ' (1–4 ansatte)</div><div style="font-size:12px;color:#94A3B8;">Test som liten bedrift med HMS-perm</div></div><span style="color:#10B981;font-size:13px;font-weight:600;">Velg →</span></div>' +
-        '<div class="result-item" id="opt-zero"><div><div style="font-weight:600;font-size:14px;">' + navn + ' (0 ansatte / ENK)</div><div style="font-size:12px;color:#94A3B8;">Test som enkeltpersonforetak uten ansatte</div></div><span style="color:#10B981;font-size:13px;font-weight:600;">Velg →</span></div>';
+      box.innerHTML = '<div class="result-item" style="color:#94A3B8;font-size:14px;">Søker i Brønnøysundregistrene...</div>';
       box.classList.remove('hidden');
 
-      document.getElementById('opt-large').onclick = function() {
-        selectCompany({ navn: navn, orgnr: '912 345 678', ansatte: 8, bransje: 'Bygg og anlegg' });
-      };
-      document.getElementById('opt-small').onclick = function() {
-        selectCompany({ navn: navn, orgnr: '987 654 321', ansatte: 3, bransje: 'Håndverk & Service' });
-      };
-      document.getElementById('opt-zero').onclick = function() {
-        selectCompany({ navn: navn, orgnr: '955 443 322', ansatte: 0, bransje: 'Enkeltpersonforetak' });
-      };
+      searchTimer = setTimeout(async function() {
+        var clean = q.replace(/\s/g, '');
+        var isOrg = /^\d{9}$/.test(clean);
+        var brregUrl = isOrg
+          ? 'https://brreg.no' + clean
+          : 'https://brreg.no' + encodeURIComponent(q.trim()) + '&size=6';
+
+        var data = null;
+        try {
+          var res = await fetch(brregUrl);
+          if (res.ok) data = await res.json();
+        } catch (e) {}
+
+        if (!data) {
+          try {
+            var res2 = await fetch('https://allorigins.win' + encodeURIComponent(brregUrl));
+            if (res2.ok) data = await res2.json();
+          } catch (e2) {}
+        }
+
+        box.innerHTML = '';
+        if (!data) {
+          box.innerHTML = '<div class="result-item" style="color:#F87171;font-size:14px;">Fikk ikke svar fra Brønnøysund akkurat nå. Prøv igjen.</div>';
+          return;
+        }
+
+        var list = isOrg ? (data.organisasjonsnummer ? [data] : []) : (data._embedded ? data._embedded.enheter : []);
+        if (list.length === 0) {
+          box.innerHTML = '<div class="result-item" style="color:#94A3B8;font-size:14px;">Ingen bedrifter funnet på «' + q.trim() + '».</div>';
+          return;
+        }
+
+        list.forEach(function(itemData) {
+          var empCount = (typeof itemData.antallAnsatte === 'number') ? itemData.antallAnsatte : 0;
+          var indDesc = (itemData.naeringskode1 && itemData.naeringskode1.beskrivelse) ? itemData.naeringskode1.beskrivelse : 'Næringsvirksomhet';
+          var poststed = (itemData.forretningsadresse && itemData.forretningsadresse.poststed) ? ' · ' + itemData.forretningsadresse.poststed : '';
+          var row = document.createElement('div');
+          row.className = 'result-item';
+          row.innerHTML = '<div><div style="font-weight:600;font-size:14px;">' + itemData.navn + '</div><div style="font-size:12px;color:#94A3B8;">Org.nr: ' + itemData.organisasjonsnummer + poststed + ' · Ansatte: ' + empCount + '</div></div><span style="color:#10B981;font-size:13px;font-weight:600;">Velg →</span>';
+          row.onclick = function() {
+            selectCompany({ navn: itemData.navn, orgnr: itemData.organisasjonsnummer, ansatte: empCount, bransje: indDesc });
+          };
+          box.appendChild(row);
+        });
+      }, 300);
     }
 
     function selectCompany(c) {
@@ -198,18 +232,26 @@ var selectedCompany = null;
       document.getElementById('brreg-results').classList.add('hidden');
       document.getElementById('check-name').innerText = c.navn;
       document.getElementById('check-meta').innerText = 'Org.nr: ' + c.orgnr + ' · ' + c.bransje + ' · Registrerte ansatte: ' + c.ansatte;
+
       var noEmp = document.getElementById('check-no-emp');
       var hms = document.getElementById('check-hms');
       var whistle = document.getElementById('check-whistle');
       var price = document.getElementById('check-price');
+
       if (c.ansatte === 0) {
-        noEmp.classList.remove('hidden'); hms.classList.add('hidden'); whistle.classList.add('hidden');
+        noEmp.classList.remove('hidden');
+        hms.classList.add('hidden');
+        whistle.classList.add('hidden');
         price.innerText = '0 kr (Frivillig: 399 kr/mnd)';
       } else if (c.ansatte < 5) {
-        noEmp.classList.add('hidden'); hms.classList.remove('hidden'); whistle.classList.add('hidden');
+        noEmp.classList.add('hidden');
+        hms.classList.remove('hidden');
+        whistle.classList.add('hidden');
         price.innerText = '399 kr/mnd';
       } else {
-        noEmp.classList.add('hidden'); hms.classList.remove('hidden'); whistle.classList.remove('hidden');
+        noEmp.classList.add('hidden');
+        hms.classList.remove('hidden');
+        whistle.classList.remove('hidden');
         price.innerText = '499 kr/mnd';
       }
       showView('check');
@@ -223,16 +265,20 @@ var selectedCompany = null;
       document.querySelectorAll('.doc-company').forEach(function(el) { el.innerText = selectedCompany.navn; });
       document.querySelectorAll('.doc-org').forEach(function(el) { el.innerText = selectedCompany.orgnr; });
       document.querySelectorAll('.doc-slug').forEach(function(el) { el.innerText = slug; });
+
       var qrEl = document.getElementById('qr-img');
       qrEl.onerror = function() {
         this.src = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://w3.org" viewBox="0 0 120 120"><rect width="120" height="120" fill="#fff"/><rect x="10" y="10" width="30" height="30" fill="none" stroke="#000" stroke-width="6"/><rect x="18" y="18" width="14" height="14" fill="#000"/><rect x="80" y="10" width="30" height="30" fill="none" stroke="#000" stroke-width="6"/><rect x="88" y="18" width="14" height="14" fill="#000"/><rect x="10" y="80" width="30" height="30" fill="none" stroke="#000" stroke-width="6"/><rect x="18" y="88" width="14" height="14" fill="#000"/><rect x="50" y="14" width="8" height="8" fill="#000"/><rect x="64" y="24" width="10" height="10" fill="#000"/><rect x="50" y="48" width="20" height="20" fill="#000"/><rect x="14" y="54" width="14" height="8" fill="#000"/><rect x="82" y="52" width="12" height="12" fill="#000"/><rect x="52" y="84" width="12" height="12" fill="#000"/><rect x="76" y="78" width="16" height="8" fill="#000"/><rect x="96" y="92" width="14" height="14" fill="#000"/></svg>');
       };
       qrEl.src = 'https://quickchart.io' + encodeURIComponent('https://klartvarsel.no' + slug);
+
       showView('dashboard');
     }
 
     function showView(name) {
-      ['landing', 'check', 'dashboard', 'employee'].forEach(function(v) { document.getElementById('view-' + v).classList.add('hidden'); });
+      ['landing', 'check', 'dashboard', 'employee'].forEach(function(v) {
+        document.getElementById('view-' + v).classList.add('hidden');
+      });
       document.getElementById('view-' + name).classList.remove('hidden');
       window.scrollTo(0, 0);
     }
@@ -247,4 +293,4 @@ var selectedCompany = null;
     }
   </script>
 </body>
-</html>   
+</html>
