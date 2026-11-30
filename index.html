@@ -152,7 +152,7 @@
     </section>
   </div>
   <script>
-    let company = { navn: "Larvik Bygg & Montasje AS", orgnr: "912 345 678", ansatte: 8, bransje: "Bygg og anlegg" };
+  let company = { navn: "Larvik Bygg & Montasje AS", orgnr: "912 345 678", ansatte: 8, bransje: "Bygg og anlegg" };
     document.getElementById('doc-date').innerText = new Date().toLocaleDateString('no-NO');
     let timer;
 
@@ -168,22 +168,16 @@
         const isOrg = /^\d{9}$/.test(clean);
         const brregUrl = isOrg
           ? 'https://brreg.no' + clean
-          : 'https://brreg.no' + encodeURIComponent(q.trim()) + '&size=5';
+          : 'https://brreg.no' + encodeURIComponent(q.trim()) + '&size=6';
 
         try {
-          let r = await fetch(brregUrl, { headers: { 'Accept': 'application/json' } });
-          if (!r.ok) throw new Error('Direct failed');
+          const r = await fetch(brregUrl, { headers: { 'Accept': 'application/json' } });
+          if (!r.ok) throw new Error('Feil');
           const d = await r.json();
-          renderResults(isOrg ? (d.organisasjonsnummer ? [d] : []) : (d._embedded ? d._embedded.enheter : []));
+          const list = isOrg ? (d.organisasjonsnummer ? [d] : []) : (d._embedded ? d._embedded.enheter : []);
+          renderResults(list);
         } catch (err) {
-          try {
-            const proxyUrl = 'https://allorigins.win' + encodeURIComponent(brregUrl);
-            const r2 = await fetch(proxyUrl);
-            const d2 = await r2.json();
-            renderResults(isOrg ? (d2.organisasjonsnummer ? [d2] : []) : (d2._embedded ? d2._embedded.enheter : []));
-          } catch (err2) {
-            resBox.innerHTML = '<div class="result-item" onclick="loadDemo()"><div><div style="font-weight:600;font-size:14px;">' + q + ' AS (Testbedrift)</div><div style="font-size:12px;color:#94A3B8;">Org.nr: 912 345 678 · Klikk for å teste</div></div><span style="color:#10B981;font-size:13px;font-weight:600;">Velg →</span></div>';
-          }
+          resBox.innerHTML = '<div class="result-item" style="color:#F87171;font-size:14px;">Kunne ikke kontakte Brønnøysund akkurat nå.</div>';
         }
       }, 300);
     }
@@ -195,15 +189,20 @@
         return;
       }
       resBox.innerHTML = '';
-      list.forEach(e => {
-        const item = document.createElement('div');
-        item.className = 'result-item';
-        item.innerHTML = '<div><div style="font-weight:600;font-size:14px;">' + e.navn + '</div><div style="font-size:12px;color:#94A3B8;">Org.nr: ' + e.organisasjonsnummer + ' · Ansatte: ' + (e.antallAnsatte || 0) + '</div></div><span style="color:#10B981;font-size:13px;font-weight:600;">Velg →</span>';
-        item.onclick = () => pickCompany({
+      list.forEach(function(e) {
+        const antall = typeof e.antallAnsatte === 'number' ? e.antallAnsatte : 0;
+        const bransjeTekst = (e.naeringskode1 && e.naeringskode1.beskrivelse) ? e.naeringskode1.beskrivelse : 'Næringsvirksomhet';
+        const valgtObjekt = {
           navn: e.navn,
           orgnr: e.organisasjonsnummer,
-          ansatte: e.antallAnsatte || 1,
-          bransje: e.naeringskode1 ? e.naeringskode1.beskrivelse : 'Næringsvirksomhet'
+          ansatte: antall,
+          bransje: bransjeTekst
+        };
+        const item = document.createElement('div');
+        item.className = 'result-item';
+        item.innerHTML = '<div><div style="font-weight:600;font-size:14px;">' + valgtObjekt.navn + '</div><div style="font-size:12px;color:#94A3B8;">Org.nr: ' + valgtObjekt.orgnr + ' · Ansatte: ' + valgtObjekt.ansatte + '</div></div><span style="color:#10B981;font-size:13px;font-weight:600;">Velg →</span>';
+        item.addEventListener('click', function() {
+          pickCompany(valgtObjekt);
         });
         resBox.appendChild(item);
       });
@@ -213,34 +212,38 @@
       company = c;
       document.getElementById('brreg-results').classList.add('hidden');
       document.getElementById('check-name').innerText = c.navn;
-      document.getElementById('check-meta').innerText = 'Org.nr: ' + c.orgnr + ' · ' + c.bransje + ' · Ansatte: ' + c.ansatte;
+      document.getElementById('check-meta').innerText = 'Org.nr: ' + c.orgnr + ' · ' + c.bransje + ' · Registrerte ansatte: ' + c.ansatte;
       const fivePlus = c.ansatte >= 5;
       document.getElementById('check-whistle').style.display = fivePlus ? 'flex' : 'none';
       document.getElementById('check-price').innerText = fivePlus ? '499 kr/mnd' : '399 kr/mnd';
       showView('check');
     }
 
-    function loadDemo() { pickCompany(company); }
+    function loadDemo() {
+      pickCompany({ navn: "Larvik Bygg & Montasje AS", orgnr: "912 345 678", ansatte: 8, bransje: "Bygg og anlegg" });
+    }
 
     function openDashboard() {
       document.getElementById('dash-name').innerText = company.navn;
       document.getElementById('dash-org').innerText = 'Org.nr: ' + company.orgnr;
       const slug = company.navn.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 18);
-      document.querySelectorAll('.doc-company').forEach(el => el.innerText = company.navn);
-      document.querySelectorAll('.doc-org').forEach(el => el.innerText = company.orgnr);
-      document.querySelectorAll('.doc-slug').forEach(el => el.innerText = slug);
+      document.querySelectorAll('.doc-company').forEach(function(el) { el.innerText = company.navn; });
+      document.querySelectorAll('.doc-org').forEach(function(el) { el.innerText = company.orgnr; });
+      document.querySelectorAll('.doc-slug').forEach(function(el) { el.innerText = slug; });
       document.getElementById('qr-img').src = 'https://qrserver.com' + slug;
       showView('dashboard');
     }
 
     function showView(name) {
-      ['landing', 'check', 'dashboard', 'employee'].forEach(v => document.getElementById('view-' + v).classList.add('hidden'));
+      ['landing', 'check', 'dashboard', 'employee'].forEach(function(v) {
+        document.getElementById('view-' + v).classList.add('hidden');
+      });
       document.getElementById('view-' + name).classList.remove('hidden');
       window.scrollTo(0, 0);
     }
 
     function switchTab(t) {
-      ['docs', 'runde', 'qr', 'advokat'].forEach(id => {
+      ['docs', 'runde', 'qr', 'advokat'].forEach(function(id) {
         document.getElementById('panel-' + id).classList.add('hidden');
         document.getElementById('tab-' + id).classList.remove('active');
       });
