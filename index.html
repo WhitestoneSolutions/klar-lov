@@ -163,7 +163,7 @@
       </div>
     </section>
   </div>
-  <script>
+ <script>
     var selectedCompany = null;
     var searchTimer = null;
     document.getElementById('doc-date').innerText = new Date().toLocaleDateString('no-NO');
@@ -183,34 +183,45 @@
       searchTimer = setTimeout(async function() {
         var clean = q.replace(/\s/g, '');
         var isOrg = /^\d{9}$/.test(clean);
-        var url = isOrg
+        var brregUrl = isOrg
           ? 'https://brreg.no' + clean
           : 'https://brreg.no' + encodeURIComponent(q.trim()) + '&size=6';
 
+        var data = null;
         try {
-          var res = await fetch(url, { headers: { 'Accept': 'application/json' } });
-          if (!res.ok) throw new Error('API');
-          var data = await res.json();
-          var list = isOrg ? (data.organisasjonsnummer ? [data] : []) : (data._embedded ? data._embedded.enheter : []);
-          box.innerHTML = '';
-          if (list.length === 0) {
-            box.innerHTML = '<div class="result-item" style="color:#94A3B8;font-size:14px;">Ingen treff i Brønnøysund.</div>';
-            return;
-          }
-          list.forEach(function(itemData) {
-            var empCount = (typeof itemData.antallAnsatte === 'number') ? itemData.antallAnsatte : 0;
-            var indDesc = (itemData.naeringskode1 && itemData.naeringskode1.beskrivelse) ? itemData.naeringskode1.beskrivelse : 'Næringsvirksomhet';
-            var row = document.createElement('div');
-            row.className = 'result-item';
-            row.innerHTML = '<div><div style="font-weight:600;font-size:14px;">' + itemData.navn + '</div><div style="font-size:12px;color:#94A3B8;">Org.nr: ' + itemData.organisasjonsnummer + ' · Ansatte: ' + empCount + '</div></div><span style="color:#10B981;font-size:13px;font-weight:600;">Velg →</span>';
-            row.onclick = function() {
-              selectCompany({ navn: itemData.navn, orgnr: itemData.organisasjonsnummer, ansatte: empCount, bransje: indDesc });
-            };
-            box.appendChild(row);
-          });
-        } catch (e) {
-          box.innerHTML = '<div class="result-item" style="color:#F87171;font-size:14px;">Kunne ikke kontakte Brønnøysund. Prøv igjen.</div>';
+          var res = await fetch(brregUrl);
+          if (res.ok) data = await res.json();
+        } catch (e) {}
+
+        if (!data) {
+          try {
+            var res2 = await fetch('https://corsproxy.io?' + encodeURIComponent(brregUrl));
+            if (res2.ok) data = await res2.json();
+          } catch (e2) {}
         }
+
+        if (!data) {
+          box.innerHTML = '<div class="result-item" style="color:#F87171;font-size:14px;">Kunne ikke kontakte Brønnøysund. Prøv igjen.</div>';
+          return;
+        }
+
+        var list = isOrg ? (data.organisasjonsnummer ? [data] : []) : (data._embedded ? data._embedded.enheter : []);
+        box.innerHTML = '';
+        if (list.length === 0) {
+          box.innerHTML = '<div class="result-item" style="color:#94A3B8;font-size:14px;">Ingen treff i Brønnøysund.</div>';
+          return;
+        }
+        list.forEach(function(itemData) {
+          var empCount = (typeof itemData.antallAnsatte === 'number') ? itemData.antallAnsatte : 0;
+          var indDesc = (itemData.naeringskode1 && itemData.naeringskode1.beskrivelse) ? itemData.naeringskode1.beskrivelse : 'Næringsvirksomhet';
+          var row = document.createElement('div');
+          row.className = 'result-item';
+          row.innerHTML = '<div><div style="font-weight:600;font-size:14px;">' + itemData.navn + '</div><div style="font-size:12px;color:#94A3B8;">Org.nr: ' + itemData.organisasjonsnummer + ' · Ansatte: ' + empCount + '</div></div><span style="color:#10B981;font-size:13px;font-weight:600;">Velg →</span>';
+          row.onclick = function() {
+            selectCompany({ navn: itemData.navn, orgnr: itemData.organisasjonsnummer, ansatte: empCount, bransje: indDesc });
+          };
+          box.appendChild(row);
+        });
       }, 300);
     }
 
